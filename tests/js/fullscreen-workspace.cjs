@@ -23,6 +23,7 @@ const global = {workspace_manager: manager, get_current_time: () => 123, get_win
 const context = {GLib, Meta, global, console: {log() {}}, Extension: class {}};
 vm.runInNewContext(code, context);
 function workspace() { return {windows: [], list_windows() { return this.windows; },
+    index() { return manager.workspaces.indexOf(this); },
     activate_with_focus(win) { this.focus = win; manager.active = this; }}; }
 function window(ws, options = {}) { const signals = new Map(); let signalId = 0; const w = {
     connect(name, fn) { const id = ++signalId; signals.set(id, {name, fn}); return id; },
@@ -41,76 +42,78 @@ function map(win) { created(null, win); callback(null, {get_meta_window: () => w
 function setup() { const first = workspace(), source = workspace(); manager.workspaces = [first, source]; manager.active = source; return {first, source}; }
 const extension = new context.FullscreenWorkspace(); extension.enable();
 {
-    const {first, source} = setup(); window(source, {fullscreen: true}); const newWin = window(source); map(newWin);
-    assert.strictEqual(newWin.get_workspace(), first); assert.strictEqual(first.focus, newWin);
+    const {source} = setup(); const sibling = window(source), fullscreen = window(source);
+    created(null, fullscreen); fullscreen.setFullscreen(); flush();
+    const right = manager.workspaces[manager.workspaces.indexOf(source) + 1];
+    assert.strictEqual(fullscreen.get_workspace(), right); assert.strictEqual(sibling.get_workspace(), source);
+    assert.strictEqual(manager.active, right); assert.strictEqual(right.focus, fullscreen);
+    assert.strictEqual(manager.workspaces.indexOf(right), manager.workspaces.indexOf(source) + 1);
 }
 {
-    const {first, source} = setup(); window(first, {fullscreen: true}); window(source, {fullscreen: true}); const newWin = window(source); map(newWin);
-    assert.strictEqual(manager.workspaces.length, 3); assert.strictEqual(newWin.get_workspace(), manager.workspaces[2]);
+    const {source} = setup(); const fullscreen = window(source);
+    created(null, fullscreen); fullscreen.setFullscreen(); flush();
+    assert.strictEqual(manager.workspaces.length, 2); assert.strictEqual(fullscreen.get_workspace(), source);
 }
 {
-    const {source} = setup(); window(source, {fullscreen: true});
-    for (const options of [{type: 1}, {transient: {}}, {sticky: true}]) { const w = window(source, options); map(w); assert.strictEqual(w.get_workspace(), source); }
+    const {source} = setup(); const fullscreen = window(source); created(null, fullscreen); fullscreen.setFullscreen(); flush();
+    for (const options of [{type: 1}, {transient: {}}, {sticky: true},
+        {wmClass: 'Handy'}, {instance: 'handy'}, {appId: 'com.pais.handy'},
+        {wmClass: 'Ulauncher'}, {instance: 'ulauncher'}, {appId: 'net.launchpad.ulauncher'},
+        {wmClass: 'io.github.bugaevc.wl-clipboard'}, {instance: 'io.github.bugaevc.wl-clipboard'},
+        {appId: 'io.github.bugaevc.wl-clipboard'}]) {
+        const companion = window(source, options); map(companion);
+        assert.strictEqual(companion.get_workspace(), source);
+        assert.strictEqual(fullscreen.get_workspace(), source);
+    }
+    assert.strictEqual(manager.workspaces.length, 2);
 }
 {
-    const {source} = setup(); window(source, {fullscreen: true});
-    for (const options of [{wmClass: 'Handy'}, {instance: 'handy'}, {appId: 'com.pais.handy'}, {wmClass: 'io.github.bugaevc.wl-clipboard'}, {wmClass: 'Ulauncher'}, {instance: 'ulauncher'}, {appId: 'io.ulauncher.Ulauncher'}]) { const w = window(source, options); map(w); assert.strictEqual(w.get_workspace(), source); }
+    const {source} = setup(); const fullscreen = window(source, {fullscreen: true, minimized: true});
+    const companion = window(source); map(companion);
+    assert.strictEqual(companion.get_workspace(), source); assert.strictEqual(manager.workspaces.length, 2);
 }
 {
-    const {first, source} = setup(); const a = window(source), launcher = window(source, {wmClass: 'Ulauncher'});
-    created(null, a); callback(null, {get_meta_window: () => a}); flush(); a.setFullscreen(); flush();
-    assert.strictEqual(launcher.get_workspace(), source); assert.strictEqual(a.get_workspace(), source); assert.strictEqual(manager.workspaces[0], first);
+    const {source} = setup(); const fullscreen = window(source, {fullscreen: true});
+    const newcomer = window(source); map(newcomer);
+    const right = manager.workspaces[manager.workspaces.indexOf(source) + 1];
+    assert.strictEqual(newcomer.get_workspace(), right); assert.strictEqual(manager.active, right);
+    assert.strictEqual(right.focus, newcomer);
 }
 {
-    const {source} = setup(); window(source, {fullscreen: true, minimized: true}); const w = window(source); map(w); assert.strictEqual(w.get_workspace(), source);
+    const {first, source} = setup(); const fullscreen = window(source, {fullscreen: true});
+    const newcomer = window(first); created(null, newcomer); callback(null, {get_meta_window: () => newcomer});
+    newcomer.change_workspace(source); flush();
+    const right = manager.workspaces[manager.workspaces.indexOf(source) + 1];
+    assert.strictEqual(newcomer.get_workspace(), right); assert.strictEqual(manager.active, right);
 }
 {
-    const {first, source} = setup(); window(source, {fullscreen: true}); manager.active = first; const w = window(source); map(w); assert.strictEqual(w.get_workspace(), first); assert.strictEqual(first.focus, undefined);
+    const {first, source} = setup(); const sibling = window(source), fullscreen = window(source);
+    manager.active = first; created(null, fullscreen); fullscreen.setFullscreen(); flush();
+    const right = manager.workspaces[manager.workspaces.indexOf(source) + 1];
+    assert.strictEqual(fullscreen.get_workspace(), right); assert.strictEqual(sibling.get_workspace(), source);
+    assert.strictEqual(manager.active, first); assert.strictEqual(right.focus, undefined);
 }
 {
-    const {source} = setup(); window(source, {fullscreen: true}); const w = window(source);
-    callback(null, {get_meta_window: () => w}); assert.strictEqual(pending.size, 0); assert.strictEqual(w.get_workspace(), source);
-    created(null, w); callback(null, {get_meta_window: () => w}); const jobs = [...pending.values()]; pending.clear(); jobs.forEach(fn => fn());
-    callback(null, {get_meta_window: () => w}); assert.strictEqual(pending.size, 0);
+    const {first, source} = setup(); manager.active = first; const sibling = window(source), fullscreen = window(first, {fullscreen: true});
+    created(null, fullscreen); fullscreen.change_workspace(source); flush();
+    const right = manager.workspaces[manager.workspaces.indexOf(source) + 1];
+    assert.strictEqual(fullscreen.get_workspace(), source); assert.strictEqual(sibling.get_workspace(), source);
 }
 {
-    const {first, source} = setup(); window(source, {fullscreen: true});
-    const w = window(first); map(w); assert.strictEqual(w.get_workspace(), first); assert.strictEqual(manager.active, first);
+    const {source} = setup(); const sibling = window(source);
+    const fullscreen = window(source, {fullscreen: true, minimized: true}); created(null, fullscreen);
+    fullscreen.setMinimized(false); flush();
+    const right = manager.workspaces[manager.workspaces.indexOf(source) + 1];
+    assert.strictEqual(fullscreen.get_workspace(), source); assert.strictEqual(sibling.get_workspace(), source);
 }
 {
-    const {first, source} = setup(); const a = window(source), b = window(source);
-    created(null, a); callback(null, {get_meta_window: () => a}); flush();
-    a.setFullscreen(); flush(); assert.strictEqual(a.get_workspace(), source); assert.strictEqual(b.get_workspace(), first); assert.strictEqual(manager.active, source);
+    const {source} = setup(); const fullscreen = window(source, {fullscreen: true});
+    manager.active = manager.workspaces[0]; const newcomer = window(source); map(newcomer);
+    const right = manager.workspaces[manager.workspaces.indexOf(source) + 1];
+    assert.strictEqual(newcomer.get_workspace(), right); assert.strictEqual(manager.active, manager.workspaces[0]);
 }
 {
-    const {first} = setup(); manager.active = first; const a = window(first), b = window(first), c = window(first);
-    created(null, a); callback(null, {get_meta_window: () => a}); flush();
-    a.setFullscreen(); flush(); assert.strictEqual(manager.workspaces[0], b.get_workspace()); assert.strictEqual(c.get_workspace(), b.get_workspace()); assert.strictEqual(a.get_workspace(), first); assert.strictEqual(manager.active, first);
-}
-{
-    const {first} = setup(); manager.active = first; const a = window(first), b = window(first);
-    // Fullscreen notification can arrive without a preceding map signal.
-    created(null, a); a.setFullscreen(); flush();
-    assert.strictEqual(a.get_workspace(), first); assert.strictEqual(b.get_workspace(), manager.workspaces[0]);
-    assert.notStrictEqual(b.get_workspace(), first); assert.strictEqual(manager.active, first);
-}
-{
-    const {first, source} = setup(); window(first, {fullscreen: true}); const a = window(source), b = window(source);
-    created(null, a); callback(null, {get_meta_window: () => a}); flush(); a.setFullscreen(); flush();
-    assert.strictEqual(b.get_workspace(), manager.workspaces[2]); assert.strictEqual(a.get_workspace(), source);
-}
-{
-    const {first, source} = setup(); manager.active = first; const arriving = window(first, {fullscreen: true}); map(arriving);
-    const existing = window(source, {fullscreen: true});
-    arriving.change_workspace(source); flush();
-    assert.strictEqual(arriving.get_workspace(), source); assert.strictEqual(existing.get_workspace(), first);
-}
-{
-    const {first, source} = setup(); const restored = window(source, {fullscreen: true, minimized: true}); map(restored);
-    const existing = window(source, {fullscreen: true});
-    restored.setMinimized(false); flush();
-    assert.strictEqual(restored.get_workspace(), source); assert.strictEqual(existing.get_workspace(), first);
-}
-{
-    const {source} = setup(); window(source, {fullscreen: true}); const w = window(source); created(null, w); callback(null, {get_meta_window: () => w}); extension.disable(); assert.strictEqual(pending.size, 0); assert.strictEqual(w.get_workspace(), source);
+    const {source} = setup(); const fullscreen = window(source, {fullscreen: true}); const newcomer = window(source);
+    created(null, newcomer); callback(null, {get_meta_window: () => newcomer});
+    extension.disable(); assert.strictEqual(pending.size, 0); assert.strictEqual(newcomer.get_workspace(), source);
 }

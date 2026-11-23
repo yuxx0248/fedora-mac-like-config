@@ -1,27 +1,27 @@
 # Fullscreen workspace isolation (GNOME 51)
 
-This first-party GNOME Shell extension moves newly created normal windows opened
-from a fullscreen workspace to workspace 1. It also checks where the window was
-launched from, because a launcher can assign the window to a different workspace.
-If workspace 1 contains a fullscreen window, it appends a new workspace instead.
-When appropriate, it follows the new window.
+This first-party GNOME Shell extension moves an ordinary window that becomes
+fullscreen to a newly created workspace immediately to the right of its current
+workspace when that workspace contains other ordinary windows. The other windows
+stay where they are. If the source workspace is active, focus follows the
+fullscreen window; a background fullscreen event does not change the active
+workspace. If the fullscreen window is alone, the extension creates no workspace.
 
-When a normal window becomes fullscreen, other normal windows on that workspace
-move to workspace 1. If workspace 1 itself becomes fullscreen, the extension
-creates a workspace to its left and moves those windows there; the fullscreen
-window remains active. If another workspace becomes fullscreen while workspace 1
-is already fullscreen, it creates a workspace for the other windows instead.
-The extension also rechecks when a fullscreen window moves between workspaces or
-is restored from minimization. This changes workspace numbering; exiting fullscreen
-does not move windows back.
+Ordinary new windows must not share a workspace with a non-minimized normal
+fullscreen window. The newcomer moves to a newly created workspace immediately
+to the right of the fullscreen-hosting workspace, including when a launcher
+assigned it elsewhere after creation. Focus follows only when the source workspace
+or the recorded creation-origin workspace was active. Workspace numbering may
+change as workspaces are inserted and GNOME removes empty workspaces.
 
-Previously hidden windows shown again are not treated as new. Dialogs, transient
-and sticky windows stay with their apps. Ulauncher, Handy windows and the
-`wl-clipboard` helper used when Handy pastes transcription are exempt. Applications
-launched from Ulauncher are still subject to the new-window rule. A link or launcher that
-only activates an existing application window does not create a new window and is
-not moved by the new-window rule. Minimized fullscreen windows do not reserve a
-workspace.
+Fullscreen windows are rechecked when they move between workspaces and when they
+are restored from minimization. A minimized fullscreen window reserves no
+workspace. Exiting fullscreen does not move anything back. Dialogs, transient and
+sticky windows are exempt. Ulauncher, Handy windows and the `wl-clipboard` helper
+used when Handy pastes transcription are also exempt. Applications launched from
+Ulauncher are still subject to the new-window rule. A link or launcher that only
+activates an existing application window does not create a new window and is not
+moved by the new-window rule.
 
 GNOME 51 on Wayland is the only targeted version. With primary-only workspaces,
 windows on secondary monitors can be visible across workspaces; test multi-monitor
@@ -70,11 +70,7 @@ gnome-extensions disable fullscreen-workspace@fedora-mac-like-config
 gnome-extensions uninstall fullscreen-workspace@fedora-mac-like-config
 ```
 
-Interactive checks: open a new browser window from a fullscreen application with
-workspace 1 free, then repeat with workspace 1 fullscreen; verify the destination
-and focus. Launch a new app from a fullscreen workspace, and fullscreen a window
-with other apps on the first and another workspace; verify workspace order, focus
-and destinations. Test Handy dictation again. Also test app dialogs, a link opening an existing browser window, multiple
+Interactive checks: open a new browser window from a fullscreen application; verify it lands immediately to the right of the fullscreen workspace and focus follows only when the source or recorded creation-origin workspace was active. Fullscreen a window with other ordinary windows on its workspace; verify the fullscreen window moves right, its companions stay, and a background event does not steal focus. Check workspace order, minimized restoration, and exit-fullscreen behavior. Test Handy dictation again. Also test app dialogs, a link opening an existing browser window, multiple
 monitors, fixed and dynamic workspaces, and other window placement extensions. Check
 `gnome-extensions info fullscreen-workspace@fedora-mac-like-config` and
 `journalctl --user -b /usr/bin/gnome-shell` if it does not load. These behaviors have

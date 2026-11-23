@@ -90,19 +90,28 @@ export default class FullscreenWorkspace extends Extension {
             !window.get_transient_for() && !window.is_on_all_workspaces() && !this._isUtility(window);
     }
 
+    _workspaceRightOf(workspace) {
+        const manager = global.workspace_manager;
+        const index = workspace.index();
+        if (index < 0)
+            return null;
+        const target = manager.append_new_workspace(false, global.get_current_time());
+        if (!target)
+            return null;
+        manager.reorder_workspace(target, index + 1);
+        return target;
+    }
+
     _place(window, origin) {
         if (!this._ordinary(window))
             return;
         const source = window.get_workspace();
-        if (!source || (!this._hasFullscreen(source, window) &&
-            !(origin && this._hasFullscreen(origin, window))))
+        const host = source && this._hasFullscreen(source, window) ? source :
+            origin && this._hasFullscreen(origin, window) ? origin : null;
+        if (!source || !host)
             return;
         const manager = global.workspace_manager;
-        let target = manager.get_workspace_by_index(0);
-        if (!target)
-            return;
-        if (this._hasFullscreen(target, window))
-            target = manager.append_new_workspace(false, global.get_current_time());
+        const target = this._workspaceRightOf(host);
         if (!target)
             return;
         const active = manager.get_active_workspace();
@@ -121,27 +130,17 @@ export default class FullscreenWorkspace extends Extension {
             return;
         const others = source.list_windows().filter(other =>
             other !== window && other.get_workspace() === source && this._ordinary(other));
-        if (!others.length) {
-            console.log('fullscreen-workspace: no movable windows on fullscreen workspace');
+        if (!others.length)
             return;
-        }
         const manager = global.workspace_manager;
-        let target = manager.get_workspace_by_index(0);
+        const target = this._workspaceRightOf(source);
         if (!target)
             return;
-        if (target === source) {
-            target = manager.append_new_workspace(false, global.get_current_time());
-            if (!target)
-                return;
-            manager.reorder_workspace(target, 0);
-        } else if (this._hasFullscreen(target, null)) {
-            target = manager.append_new_workspace(false, global.get_current_time());
-        }
-        if (!target || target === source)
-            return;
-        for (const other of others)
-            other.change_workspace(target);
-        console.log(`fullscreen-workspace: moved ${others.length} windows`);
+        const active = manager.get_active_workspace();
+        window.change_workspace(target);
+        if (active === source)
+            target.activate_with_focus(window, global.get_current_time());
+        console.log('fullscreen-workspace: moved fullscreen window right');
     }
 
     disable() {
